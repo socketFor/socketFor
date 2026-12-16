@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800">
+  <defs>
+    <linearGradient id="bg404" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#23233a"/>
+      <stop offset="1" stop-color="#181826"/>
+    </linearGradient>
+    <linearGradient id="accent404" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff7eb3"/>
+      <stop offset="1" stop-color="#8e6bff"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="600" height="800" fill="url(#bg404)"/>
+
+  <!-- 猫耳 -->
+  <path d="M196 296 L164 184 L258 242 Z" fill="#2e2e4a" stroke="url(#accent404)" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M404 296 L436 184 L342 242 Z" fill="#2e2e4a" stroke="url(#accent404)" stroke-width="7" stroke-linejoin="round"/>
+  <!-- 圆脸 -->
+  <circle cx="300" cy="360" r="128" fill="#2e2e4a" stroke="url(#accent404)" stroke-width="7"/>
+
+  <!-- 眼睛 >_< -->
+  <path d="M232 342 l32 32 M264 342 l-32 32" stroke="#f2f2f7" stroke-width="9" stroke-linecap="round" fill="none"/>
+  <path d="M336 342 l32 32 M368 342 l-32 32" stroke="#f2f2f7" stroke-width="9" stroke-linecap="round" fill="none"/>
+  <!-- 委屈嘴 -->
+  <path d="M282 428 Q300 412 318 428" stroke="#ff9ec7" stroke-width="8" stroke-linecap="round" fill="none"/>
+  <!-- 汗滴 -->
+  <path d="M392 306 q16 24 0 38 q-16 -14 0 -38" fill="#7ec8ff"/>
+  <!-- 腮红 -->
+  <ellipse cx="224" cy="398" rx="17" ry="9" fill="#ff7eb3" opacity=".4"/>
+  <ellipse cx="376" cy="398" rx="17" ry="9" fill="#ff7eb3" opacity=".4"/>
+
+  <!-- 樱花点缀 -->
+  <g fill="#ff9ec7" opacity=".55">
+    <path d="M120 560 c4 -6 10 -2 8 4 c-2 6 -10 6 -8 -4 Z" transform="rotate(20 124 560)"/>
+    <path d="M470 520 c4 -6 10 -2 8 4 c-2 6 -10 6 -8 -4 Z" transform="rotate(-35 474 520)"/>
+    <path d="M480 640 c4 -6 10 -2 8 4 c-2 6 -10 6 -8 -4 Z" transform="rotate(50 484 640)"/>
+  </g>
+
+  <!-- 文字 -->
+  <text x="300" y="612" text-anchor="middle" font-family="Arial, 'Microsoft YaHei', sans-serif" font-size="100" font-weight="800" fill="url(#accent404)">404</text>
+  <text x="300" y="676" text-anchor="middle" font-family="'Microsoft YaHei', 'PingFang SC', sans-serif" font-size="30" fill="#a0a0b0">图片走丢了 QAQ</text>
+</svg>

@@ -76,3 +76,11 @@ git push
 ## 许可
 
 MIT
+
+## Setu 图库
+
+从主菜单「图库」进入，页面路径为 `/setu/`，部署到项目子目录时自动带上站点前缀。内容和资源位于 `content/setu/`，独立页面模板位于 `layouts/setu.html`。图片搜索、预览和设置由浏览器端脚本处理。
+
+默认从站内 `gallery.json` 读取图片元数据，按标题、作者、标签和 PID 在浏览器本地搜索。刷新会随机重新排序，图片本身仍由外部镜像提供。无需独立服务器。自定义接口需允许浏览器跨域请求。
+
+部署前 GitHub Actions 使用 Python 标准库运行 `scripts/update_setu.py`，从 lolicon API v2 请求全年龄作品并与仓库中的索引合并，最多保留 240 条。接口不可用时会保留已有索引。构建结果不会自动提交回仓库。本地需要更新时运行 `python scripts/update_setu.py`。

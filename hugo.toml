@@ -63,6 +63,11 @@ enableRobotsTXT = true
   weight = 30
 
 [[menu.main]]
+  name = "图库"
+  url = "/setu/"
+  weight = 35
+
+[[menu.main]]
   identifier = "search"
   name = "搜索"
   url = "/search/"

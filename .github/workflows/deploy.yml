@@ -51,6 +51,9 @@ jobs:
             tar -xz -C /usr/local/bin --strip-components=1
           sass --version
 
+      - name: Refresh Setu gallery index
+        run: python3 scripts/update_setu.py
+
       - name: Build with Hugo
         env:
           HUGO_CACHEDIR: ${{ runner.temp }}/hugo_cache

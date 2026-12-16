@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- 图片镜像预连接，提前完成 DNS/TLS 握手 -->
+    <link rel="preconnect" href="https://i.pixiv.re" crossorigin>
+    <link rel="preconnect" href="https://i.pixiv.cat" crossorigin>
+    <link rel="dns-prefetch" href="https://i.pixiv.re">
+    <link rel="dns-prefetch" href="https://i.pixiv.cat">
+    <link rel="stylesheet" href="{{ ((.Resources.Get "index.css") | fingerprint).RelPermalink }}">
+    <title>{{ .Title }} | {{ site.Title }}</title>
+    <link rel="icon" href="{{ "favicon.ico" | relURL }}">
+    <link rel="canonical" href="{{ .Permalink }}">
+    <meta name="referrer" content="no-referrer">
+</head>
+<body data-gallery="{{ (.Resources.Get "gallery.json").RelPermalink }}">
+
+    <!-- 导航栏 -->
+    <nav class="navigation">
+        <div class="nav-inner">
+            <a class="nav-brand" href="{{ site.Home.RelPermalink }}">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                <span>Setu</span>
+            </a>
+            <form id="request-from" class="search-box" action="">
+                <input type="text" name="value" placeholder="搜索标题、作者、标签或 PID" autocomplete="off">
+                <button type="submit" title="搜索">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                </button>
+            </form>
+            <div class="nav-actions">
+                <button id="refresh-btn" class="icon-btn" type="button" title="换一批">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                </button>
+                <button id="settings-btn" class="icon-btn" type="button" title="API 设置">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                </button>
+                <a class="icon-btn" href="{{ site.Home.RelPermalink }}" title="首页">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 公告条 -->
+    <div class="notice-bar">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+        <span id="notice-text">滚动到底部自动加载更多 · 点击右上角齿轮可自定义 API</span>
+    </div>
+
+    <!-- 图片墙 -->
+    <main class="gallery-wrap">
+        <div class="value-box" id="gallery"></div>
+        <div class="nullerr" id="nullerr">
+            <svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M16 16s-1.5-2-4-2-4 2-4 2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+            <p id="nullerr-text">搜不到图片啊 QAQ</p>
+        </div>
+        <div class="loading-more" id="loading-more">
+            <span class="spinner"></span>
+            <span>加载中...</span>
+        </div>
+    </main>
+
+    <!-- API 设置弹窗 -->
+    <div class="modal-mask" id="settings-modal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    API 设置
+                </h3>
+                <button class="modal-close" type="button" data-close="settings-modal">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div class="modal-body">
+                <label class="field-label">选择预设 API</label>
+                <div class="preset-list" id="preset-list"></div>
+
+                <label class="field-label" for="custom-api">自定义 API 地址</label>
+                <input type="text" id="custom-api" class="text-input"
+                       placeholder="https://example.com/api?num={num}&keyword={keyword}">
+                <p class="field-tip">
+                    支持占位符：<code>{num}</code> 图片数量、<code>{keyword}</code> 搜索关键词、<code>{r18}</code> R18 开关（0/1）。<br>
+                    返回格式需为 <code>[{url: "..."}]</code> 或 lolicon 格式 <code>{data: [{urls: {...}}]}</code>。
+                </p>
+
+                <label class="field-label" for="custom-num">每次加载数量</label>
+                <input type="number" id="custom-num" class="text-input" min="1" max="20" value="4">
+
+                <div class="switch-row">
+                    <div class="switch-text">
+                        <span class="switch-title">R18 模式</span>
+                        <span class="switch-desc">仅适用于支持此参数的自定义接口，未成年请勿开启</span>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="r18-toggle">
+                        <span class="switch-slider"></span>
+                    </label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-ghost" type="button" id="reset-api">恢复默认</button>
+                <button class="btn btn-primary" type="button" id="save-api">保存并刷新</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 图片预览灯箱：先显示已缓存的小图，后台加载常规大小后替换 -->
+    <div class="lightbox" id="lightbox">
+        <div class="lightbox-stage">
+            <img class="lightbox-img" id="lightbox-img" alt="">
+            <div class="lightbox-loading"><span class="spinner"></span></div>
+        </div>
+        <div class="lightbox-bar">
+            <div class="lightbox-info">
+                <strong id="lightbox-title"></strong>
+                <span id="lightbox-author"></span>
+            </div>
+            <a class="lightbox-origin" id="lightbox-origin" target="_blank" rel="noopener">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                查看原图
+            </a>
+        </div>
+        <button class="lightbox-close" id="lightbox-close" type="button" title="关闭 (Esc)">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+
+    <!-- 提示 Toast -->
+    <div class="toast" id="toast"></div>
+
+    <!-- 回到顶部 -->
+    <button class="back-top" id="back-top" type="button" title="回到顶部">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+    </button>
+
+    <script type="text/javascript" src="{{ ((.Resources.Get "index.js") | fingerprint).RelPermalink }}"></script>
+</body>
+</html>
