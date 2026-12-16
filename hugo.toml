@@ -6,8 +6,6 @@ title = 'Socket Blog'
 theme = 'PaperMod'
 
 enableRobotsTXT = true
-ignoreLogs = ['warning-goldmark-raw-html']
-
 
 [pagination]
   pagerSize = 10
@@ -21,15 +19,6 @@ ignoreLogs = ['warning-goldmark-raw-html']
   keywords = ["blog", "技术", "编程", "软件工程", "中文博客"]
   ShowWordCount = true
 
-  [params.profileMode]
-    enabled = true
-    title = "你好，我是 Socket 👋"
-    subtitle = "路漫漫其修远兮，吾将上下而求索。"
-    imageUrl = "head.jpg"
-    imageWidth = 120
-    imageHeight = 120
-
-
   socialIcons = [
     { name = "github", url = "https://github.com/socketFor" },
   ]
@@ -40,6 +29,14 @@ ignoreLogs = ['warning-goldmark-raw-html']
   ShowBreadCrumbs = true
   ShowCodeCopyButtons = true
   ShowLastMod = false
+
+  [params.profileMode]
+    enabled = true
+    title = "你好，我是 Socket 👋"
+    subtitle = "路漫漫其修远兮，吾将上下而求索。"
+    imageUrl = "head.jpg"
+    imageWidth = 120
+    imageHeight = 120
 
   [params.fuseOpts]
     isCaseSensitive = false
@@ -72,6 +69,10 @@ ignoreLogs = ['warning-goldmark-raw-html']
   weight = 40
 
 [markup]
+  # 本站文章由作者维护，保留正文中的上下标、下划线和图注。
+  [markup.goldmark.renderer]
+    unsafe = true
+
   [markup.highlight]
     style = "monokai"
     noClasses = false

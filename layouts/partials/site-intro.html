@@ -1,71 +1,118 @@
-<div class="site-intro" id="site-intro" role="dialog" aria-modal="true" aria-label="Socket Blog 开场动画">
-    <div class="intro-panel intro-panel--top" aria-hidden="true"></div>
-    <div class="intro-panel intro-panel--bottom" aria-hidden="true"></div>
-
-    <header class="intro-topline">
-        <span class="intro-header-note">个人博客</span>
-        <a class="intro-wordmark" href="{{ "" | absLangURL }}" tabindex="-1" aria-hidden="true">
-            <span class="intro-brand-dot"></span>
-            <span>Socket Blog</span>
-        </a>
-        <button class="intro-skip" id="intro-skip" type="button">
-            <span>跳过</span>
-            <span aria-hidden="true">&#8594;</span>
-        </button>
-    </header>
-
-    <main class="intro-stage">
-        <div class="intro-signature">
-            <span class="intro-avatar-ring" aria-hidden="true"></span>
-            <img src="{{ "head.jpg" | absURL }}" alt="Socket 的头像" width="120" height="120">
-        </div>
-
-        <div class="intro-title" aria-label="你好，我是 Socket">
-            <span class="intro-title-line">
-                <span>你好，我是 Socket <span class="intro-wave" aria-hidden="true">&#128075;</span></span>
-            </span>
-        </div>
-
-        <p class="intro-tagline">路漫漫其修远兮，吾将上下而求索。</p>
-
-        <div class="intro-loader" aria-hidden="true">
-            <div class="intro-loader-track"><span></span></div>
-        </div>
-    </main>
+<div class="site-intro" id="site-intro" hidden>
+    <div class="intro-sky" aria-hidden="true"></div>
+    <div class="intro-focus" aria-hidden="true">
+        <svg class="intro-orbit" viewBox="-160 -160 320 320" fill="none">
+            <circle r="112" stroke="currentColor" stroke-opacity=".5"/>
+            <circle r="132" stroke="currentColor" stroke-opacity=".28" stroke-dasharray="1 6"/>
+            <ellipse rx="154" ry="89" transform="rotate(-28)" stroke="currentColor" stroke-opacity=".45"/>
+            <g fill="currentColor">
+                {{ range slice "119 -84 1" "-119 84 .8" "-84 -98 .55" "86 97 .48" }}
+                {{ $coords := split . " " }}
+                <path transform="translate({{ index $coords 0 }} {{ index $coords 1 }}) scale({{ index $coords 2 }})"
+                      d="M0 -14 Q1 -1 11 0 Q1 1 0 14 Q-1 1 -11 0 Q-1 -1 0 -14"/>
+                {{ end }}
+                <circle cx="112" cy="0" r="3"/><circle cx="-112" cy="0" r="3"/>
+            </g>
+        </svg>
+        <div class="intro-portrait"></div>
+        <div class="intro-name">{{ site.Title }}</div>
+    </div>
+    <button type="button" class="intro-enter" aria-label="跳过开场动画">
+        <svg width="26" height="16" viewBox="0 0 26 16" aria-hidden="true">
+            <path d="M2 2L13 13L24 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+        </svg>
+    </button>
 </div>
-
 <script>
-    (function () {
-        var root = document.documentElement;
-        var intro = document.getElementById('site-intro');
-        var skipButton = document.getElementById('intro-skip');
+document.addEventListener('DOMContentLoaded', () => {
+    const root = document.documentElement;
+    const intro = document.getElementById('site-intro');
+    const avatar = document.querySelector('.profile_inner > img');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    if (!avatar) {
+        root.classList.remove('intro-pending');
+        return;
+    }
 
-        if (!intro || !root.classList.contains('intro-pending')) {
-            if (intro) { intro.hidden = true; }
-            return;
-        }
+    const replay = document.createElement('button');
+    replay.type = 'button';
+    replay.className = 'avatar-replay';
+    replay.setAttribute('aria-label', '重播开场动画');
+    avatar.replaceWith(replay);
+    replay.append(avatar);
 
-        var isClosing = false;
-        var timer = window.setTimeout(closeIntro, 3000);
+    const focus = intro.querySelector('.intro-focus');
+    const photo = new Image();
+    photo.alt = '';
+    intro.querySelector('.intro-portrait').append(photo);
+    let timer, startY, restoreFocus;
 
-        function closeIntro() {
-            if (isClosing) { return; }
-            isClosing = true;
-            window.clearTimeout(timer);
-            intro.classList.add('is-leaving');
-            root.classList.add('intro-revealing');
+    function play() {
+        if (!intro.hidden || reduced.matches) return;
+        restoreFocus = document.activeElement === replay;
+        root.classList.add('intro-pending');
+        intro.hidden = false;
+        if (!photo.src) photo.src = avatar.currentSrc || avatar.src;
+        timer = setTimeout(finish, 3000);
+        photo.decode().then(() => {
+            if (intro.hidden || intro.classList.contains('is-leaving')) return;
+            // Establish the initial pose even when the photo is already cached.
+            focus.getBoundingClientRect();
+            intro.classList.add('is-ready');
+            clearTimeout(timer);
+            timer = setTimeout(enter, 1450);
+        }, finish);
+    }
 
-            window.setTimeout(function () {
-                try { sessionStorage.setItem('socket-intro-seen', '1'); } catch (error) { }
-                intro.hidden = true;
-                root.classList.remove('intro-pending', 'intro-revealing');
-                root.classList.add('intro-complete');
-            }, 1060);
-        }
+    function finish() {
+        clearTimeout(timer);
+        intro.hidden = true;
+        intro.classList.remove('is-ready', 'is-leaving');
+        focus.style.transform = '';
+        root.classList.remove('intro-pending');
+        if (restoreFocus && !replay.disabled) replay.focus({preventScroll: true});
+        restoreFocus = false;
+    }
 
-        skipButton.addEventListener('click', closeIntro);
-        window.addEventListener('keydown', function (event) {
-            if (event.key === 'Escape') { closeIntro(); }
-        }, { once: true });
-    }());
+    function enter() {
+        if (intro.hidden || intro.classList.contains('is-leaving')) return;
+        clearTimeout(timer);
+        try { sessionStorage.setItem('socket-intro-seen', '1'); } catch {}
+        if (!intro.classList.contains('is-ready')) return finish();
+        const from = focus.getBoundingClientRect();
+        const to = avatar.getBoundingClientRect();
+        const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+        const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+        focus.style.transform = 'translate3d(' + dx + 'px,' + dy + 'px,0) scale(' + to.width / from.width + ')';
+        intro.classList.add('is-leaving');
+        timer = setTimeout(finish, 950);
+    }
+
+    focus.addEventListener('transitionend', e => {
+        if (e.target === focus && e.propertyName === 'transform') finish();
+    });
+    replay.addEventListener('click', play);
+    intro.addEventListener('click', enter);
+    intro.addEventListener('wheel', e => {
+        if (e.ctrlKey) return;
+        e.preventDefault();
+        if (e.deltaY > 0) enter();
+    }, {passive: false});
+    intro.addEventListener('touchstart', e => { startY = e.touches[0].clientY; });
+    intro.addEventListener('touchmove', e => {
+        if (startY - e.touches[0].clientY > 30) enter();
+    });
+    window.addEventListener('keydown', e => {
+        if (!intro.hidden && ['Escape', 'Enter', ' ', 'ArrowDown', 'PageDown', 'Tab'].includes(e.key)) enter();
+    });
+
+    function syncMotion() {
+        replay.disabled = reduced.matches;
+        replay.title = reduced.matches ? '' : '点击头像重播开场动画';
+        if (reduced.matches) finish();
+    }
+    reduced.addEventListener('change', syncMotion);
+    syncMotion();
+    if (root.classList.contains('intro-pending')) play();
+});
 </script>

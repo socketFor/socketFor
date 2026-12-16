@@ -7,6 +7,6 @@ categories:
 
 ## **TLV62569**（DCDC降压芯片）
 
-[tlv62569](images/tlv62569.pdf)[下载](images/tlv62569.pdf)
+[下载 TLV62569 官方数据手册（PDF）](https://www.ti.com/lit/ds/symlink/tlv62569.pdf)
 
 ![](images/Snipaste_2025-06-21_22-07-07.png)
