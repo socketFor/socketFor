@@ -13,7 +13,7 @@
         {
             id: LOCAL_ID,
             name: '站内图库（默认）',
-            desc: '本地搜索标题、作者、标签和 PID · 全年龄索引'
+            desc: '本地搜索标题、作者、标签和 PID · 全年龄与 R18 索引'
         },
         {
             id: 'custom',
@@ -33,10 +33,14 @@
         try {
             var saved = JSON.parse(localStorage.getItem('setu-config'));
             if (saved && saved.api) {
+                // 旧版动态接口（lolicon / anosu）迁移到站内图库时，R18 开关
+                // 需要用户重新确认，避免旧配置一加载就直接展示成人内容。
+                var legacy = saved.api === 'lolicon' ||
+                             saved.api.startsWith('https://image.anosu.top/');
                 return {
-                    api: saved.api === 'lolicon' || saved.api.startsWith('https://image.anosu.top/') ? LOCAL_ID : saved.api,
+                    api: legacy ? LOCAL_ID : saved.api,
                     num: Math.min(20, Math.max(1, parseInt(saved.num, 10) || DEFAULT_CONFIG.num)),
-                    r18: !!saved.r18
+                    r18: legacy ? false : !!saved.r18
                 };
             }
         } catch (e) { /* 忽略损坏的本地配置 */ }
@@ -55,7 +59,6 @@
     var nullerrText = document.getElementById('nullerr-text');
     var loadingMore = document.getElementById('loading-more');
     var toastEl = document.getElementById('toast');
-    var backTop = document.getElementById('back-top');
     var lightbox = document.getElementById('lightbox');
     var lightboxImg = document.getElementById('lightbox-img');
     var lightboxTitle = document.getElementById('lightbox-title');
@@ -101,13 +104,18 @@
 
     var PIXIV_IMG_PROXY = 'i.pixiv.re';
     var PIXIV_IMG_PROXY_BAK = 'i.pixiv.cat';
-    var catalog, remaining;
+    var localCatalogs = {}, remaining;
 
     async function fetchLocal(signal) {
+        var adult = config.r18 === true;
+        var galleryUrl = adult ? document.body.dataset.galleryR18 : document.body.dataset.gallery;
+        if (!galleryUrl) throw new Error(adult ? '未配置站内 R18 图库索引' : '未配置站内图库索引');
+        var catalog = localCatalogs[galleryUrl];
         if (!catalog) {
-            var response = await fetch(document.body.dataset.gallery, { signal: signal, cache: 'no-cache' });
+            var response = await fetch(galleryUrl, { signal: signal, cache: 'no-cache' });
             if (!response.ok) throw new Error('无法读取图库索引');
             catalog = await response.json();
+            localCatalogs[galleryUrl] = catalog;
         }
         if (signal.aborted) throw new DOMException('取消加载', 'AbortError');
         if (!remaining) {
@@ -121,7 +129,8 @@
                 [remaining[i], remaining[j]] = [remaining[j], remaining[i]];
             }
             document.getElementById('notice-text').textContent =
-                '站内图库 · ' + remaining.length + ' 张 · 点击刷新随机排序 · 设置中可切换自定义接口';
+                (adult ? '站内 R18 图库 · 仅限成年人 · ' : '站内图库 · ') +
+                remaining.length + ' 张 · 点击刷新随机排序 · 设置中可切换自定义接口';
         }
         return remaining.splice(0, config.num).map(function (item) {
             return {thumb: item.urls.small, regular: item.urls.regular || item.urls.original,
@@ -263,10 +272,11 @@
         return null;
     }
 
-    /* 缩略图看门狗：镜像站的缩放变体（/c/540x540_70 等路径）常需回源生成而缓慢。
-     * 超过 3s 未加载完成就换备用镜像；超时累计过多时，后续直接从备用镜像开始。 */
-    var THUMB_SLOW_MS = 3000;
-    var thumbSlowStrikes = 0;
+    /* 主镜像的缩放变体（/c/540x540_70 等路径）常需回源生成，偶尔要好几秒才能完成。
+     * 不要在“慢但还没失败”时取消主镜像请求换备用镜像——取消后备用镜像可能
+     * 不可达，最终反而被当成 404。只在主镜像真实 error 后切换；
+     * 切到备用镜像后再等 THUMB_BACKUP_WAIT_MS，仍未完成才显示 404 占位图。 */
+    var THUMB_BACKUP_WAIT_MS = 8000;
 
     /* 候选地址链：缩略图(主) → 缩略图(备)。
      * 预览只加载 small 小图，绝不回退到原图——慢网络下并发拉几 MB 的原图会打满带宽。
@@ -274,12 +284,8 @@
     function thumbCandidates(pic) {
         var list = [];
         function push(u) { if (u && list.indexOf(u) === -1) list.push(u); }
-        var thumbBak = pic.thumb ? alternateMirror(pic.thumb) : null;
-        if (thumbSlowStrikes >= 3) {
-            push(thumbBak); push(pic.thumb);
-        } else {
-            push(pic.thumb); push(thumbBak);
-        }
+        push(pic.thumb);
+        push(pic.thumb ? alternateMirror(pic.thumb) : null);
         return list;
     }
 
@@ -300,37 +306,40 @@
                 maybeLoadMore();   // 腾出加载额度，尝试补下一批
             }
 
-            function armTimer() {
+            function show404() {
+                ref.card.classList.remove('skeleton');
+                ref.img.classList.add('loaded');
+                ref.img.src = 'img/404.svg';
+                finish();
+            }
+
+            // 只在已经切到备用镜像后才计时；主镜像再慢也等它的 load / error，不主动取消。
+            function armBackupTimer() {
                 clearTimeout(timer);
+                if (idx === 0) return;
                 timer = setTimeout(function () {
-                    if (idx < candidates.length - 1) {
-                        idx++;
-                        thumbSlowStrikes++;
-                        ref.img.src = candidates[idx];   // 太慢就换下一个候选地址
-                        armTimer();
-                    }
-                }, THUMB_SLOW_MS);
+                    if (!settled) show404();
+                }, THUMB_BACKUP_WAIT_MS);
             }
 
             ref.img.addEventListener('load', function () {
+                if (settled) return;
                 ref.card.classList.remove('skeleton');
                 ref.img.classList.add('loaded');
                 finish();
             }, { once: true });
 
             ref.img.addEventListener('error', function onError() {
+                if (settled) return;
                 // 失败时沿候选链继续尝试，全部失败才 404
                 if (idx < candidates.length - 1) {
                     idx++;
                     ref.img.addEventListener('error', onError, { once: true });
                     ref.img.src = candidates[idx];
-                    armTimer();
+                    armBackupTimer();
                     return;
                 }
-                ref.card.classList.remove('skeleton');
-                ref.img.classList.add('loaded');
-                ref.img.src = 'img/404.svg';
-                finish();
+                show404();
             }, { once: true });
 
             ref.a.href = pic.full || pic.regular || pic.thumb;
@@ -346,7 +355,6 @@
                 ? '<strong>' + escapeHtml(pic.title) + '</strong>' +
                   (pic.author ? '<span>' + escapeHtml(pic.author) + '</span>' : '')
                 : ICON_EXTERNAL + ' 点击放大查看';
-            armTimer();
         });
     }
 
@@ -458,7 +466,9 @@
                 if (!gallery.children.length) {
                     showEmpty(state.keyword
                         ? '搜不到叫「' + state.keyword + '」的图片啊 QAQ'
-                        : 'API 没有返回图片，换个接口试试？');
+                        : (config.api === LOCAL_ID && config.r18
+                            ? '站内 R18 图库暂时没有内容，等待每日更新后再来看看吧'
+                            : 'API 没有返回图片，换个接口试试？'));
                 } else {
                     toast('没有更多图片了', 'error');
                 }
@@ -529,7 +539,6 @@
         scrollTicking = true;
         requestAnimationFrame(function () {
             scrollTicking = false;
-            backTop.classList.toggle('show', window.scrollY > 400);
             maybeLoadMore();
         });
     }, { passive: true });
@@ -541,9 +550,6 @@
         resizeTimer = setTimeout(maybeLoadMore, 200);
     });
 
-    backTop.addEventListener('click', function () {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
 
     /* ---------------- 搜索 ---------------- */
     searchForm.addEventListener('submit', function (e) {
@@ -592,7 +598,6 @@
     function renderPresets() {
         presetList.innerHTML = '';
         var activeId = activePresetId();
-        r18Toggle.closest('.switch-row').style.display = activeId === LOCAL_ID && !customApiInput.value.trim() ? 'none' : '';
         PRESETS.forEach(function (p) {
             var item = document.createElement('div');
             item.className = 'preset-item' + (activeId === p.id ? ' active' : '');
@@ -662,7 +667,11 @@
             config.num = Math.min(20, Math.max(1, num));
         }
 
-        config.r18 = config.api !== LOCAL_ID && r18Toggle.checked;
+        if (r18Toggle.checked && !config.r18 &&
+            !window.confirm('开启 R18 模式后可能显示成人内容，仅限已满 18 周岁的成年人。确认继续吗？')) {
+            return;
+        }
+        config.r18 = r18Toggle.checked;
 
         saveConfig(config);
         closeModal();
@@ -679,7 +688,10 @@
         renderPresets();
         customNumInput.value = config.num;
         r18Toggle.checked = config.r18;
-        toast('已恢复默认 API', 'success');
+        toast('已恢复默认 API，正在刷新...', 'success');
+        abortInFlight();
+        resetGallery();
+        loadBatch();
     });
 
     /* ---------------- 初始化 ---------------- */

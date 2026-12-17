@@ -32,12 +32,13 @@
         }());
     </script>
     {{- end }}
+    {{ block "extraHead" . }}{{ end }}
 </head>
 
 {{- if (or (ne .Kind `page` ) (eq .Layout `archives`) (eq .Layout `search`)) }}
 <body class="list" id="top">
 {{- else }}
-<body id="top">
+<body id="top"{{ if eq .Layout "setu" }} data-gallery="{{ (.Resources.Get "gallery.json").RelPermalink }}" data-gallery-r18="{{ (.Resources.Get "gallery-r18.json").RelPermalink }}"{{ end }}>
 {{- end }}
     {{- if .IsHome }}
     {{- partial "site-intro.html" . -}}
@@ -48,7 +49,7 @@
         <main class="main">
             {{- block "main" . }}{{ end }}
         </main>
-        {{- partial "sidebar.html" . -}}
+        {{- if ne .Layout "setu" }}{{ partial "sidebar.html" . }}{{ end -}}
     </div>
     {{ partialCached "footer.html" . .Layout .Kind (.Param "hideFooter") (.Param "ShowCodeCopyButtons") -}}
 </body>

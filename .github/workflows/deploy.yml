@@ -10,6 +10,21 @@ on:
       - '.gitattributes'
       - 'LICENSE'
   workflow_dispatch:
+    inputs:
+      refresh_gallery:
+        description: "联网刷新图库索引"
+        type: boolean
+        default: false
+  schedule:
+    # 每天 03:17（北京时间，UTC+8）自动刷新图库；GitHub Actions 的 cron 使用 UTC。
+    - cron: '17 19 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
 
 defaults:
   run:
@@ -17,42 +32,52 @@ defaults:
 
 env:
   HUGO_VERSION: "0.164.0"
-  DART_SASS_VERSION: "1.101.0"
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 15
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pages: read
+    outputs:
+      changed: ${{ steps.indexes.outputs.changed }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          submodules: recursive
-          fetch-depth: 1
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Test gallery updater
+        run: python3 -B -m unittest discover -s tests
+
+      - name: Refresh gallery indexes
+        if: github.event_name == 'schedule' || inputs.refresh_gallery == true
+        run: |
+          timeout 240s python3 -u scripts/update_setu.py || echo "::warning::Refresh interrupted, validating local indexes."
+
+      - name: Validate indexes without network
+        id: indexes
+        run: |
+          python3 scripts/update_setu.py --offline
+          if [[ -n "$(git status --porcelain -- content/setu/gallery.json content/setu/gallery-r18.json)" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Setup Pages
         id: pages
         uses: actions/configure-pages@v5
 
       - name: Install Hugo CLI
-        env:
-          HUGO_VERSION: ${{ env.HUGO_VERSION }}
         run: |
-          curl -L "https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/hugo_extended_${HUGO_VERSION}_linux-amd64.tar.gz" |
-            tar -xz -C /usr/local/bin hugo
+          curl -fsSL --retry 3 --connect-timeout 15 --max-time 120 \
+            "https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/hugo_extended_${HUGO_VERSION}_linux-amd64.tar.gz" \
+            -o "$RUNNER_TEMP/hugo.tar.gz"
+          tar -xzf "$RUNNER_TEMP/hugo.tar.gz" -C /usr/local/bin hugo
           hugo version
-
-      - name: Install Dart Sass
-        env:
-          DART_SASS_VERSION: ${{ env.DART_SASS_VERSION }}
-        run: |
-          curl -L "https://github.com/sass/dart-sass/releases/download/${DART_SASS_VERSION}/dart-sass-${DART_SASS_VERSION}-linux-x64.tar.gz" |
-            tar -xz -C /usr/local/bin --strip-components=1
-          sass --version
-
-      - name: Refresh Setu gallery index
-        run: python3 scripts/update_setu.py
 
       - name: Build with Hugo
         env:
@@ -68,7 +93,19 @@ jobs:
         with:
           path: ./public
 
+      - name: Save refreshed indexes for writeback
+        if: steps.indexes.outputs.changed == 'true' && (github.event_name == 'schedule' || inputs.refresh_gallery == true)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: gallery-indexes
+          retention-days: 1
+          path: |
+            content/setu/gallery.json
+            content/setu/gallery-r18.json
+
   deploy:
+    timeout-minutes: 10
     needs: build
     runs-on: ubuntu-latest
 
@@ -85,3 +122,27 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  persist:
+    needs: [build, deploy]
+    if: needs.build.outputs.changed == 'true' && (github.event_name == 'schedule' || inputs.refresh_gallery == true)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: gallery-indexes
+          path: content/setu
+      - name: Commit refreshed indexes without overwriting newer commits
+        run: |
+          git add -- content/setu/gallery.json content/setu/gallery-r18.json
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore: refresh Setu galleries [skip ci]"
+          git push origin HEAD:main || echo "::warning::Pages deployed, but index push failed. Check main and branch protection."
