@@ -23,10 +23,9 @@ SITE_SETU = Path(__file__).resolve().parents[1] / 'content/setu'
 API = ('https://api.lolicon.app/setu/v2?r18={r18}&num=20'
        '&size=small&size=regular&size=original&proxy=i.pixiv.re')
 LIMIT = 1000
-# Only fetch a small number of batches per run. The indexes grow gradually
-# from newly fetched records while keeping earlier valid records.
-SFW_BATCHES = 2
-R18_BATCHES = 2
+NEW_PER_UPDATE = 40
+RESERVE_SIZE = 40
+MAX_BATCHES = 6  # Up to two extra batches for duplicates and rejected items.
 SFW_PAUSE = 2
 R18_PAUSE = 5
 ATTEMPTS = 3
@@ -147,17 +146,26 @@ def write_index(target, rows):
         tmp.unlink(missing_ok=True)
 
 
-def merge_index(target, adult, offline=False):
+def merge_index(target, adult, offline=False, reserve_dir=None):
     start = time.monotonic()
     existing = read_index(target)
     old = existing or []
     records = {}
-    batches = R18_BATCHES if adult else SFW_BATCHES
+    fresh = {}
+    goal = NEW_PER_UPDATE + (RESERVE_SIZE if reserve_dir else 0)
     pause = R18_PAUSE if adult else SFW_PAUSE
     fetched = rejected = duplicates = 0
     status = 'offline' if offline else 'ok'
+    for item in old:
+        if not valid_record(item, adult):
+            rejected += 1
+            continue
+        if item['pid'] in records:
+            duplicates += 1
+        records.setdefault(item['pid'], item)
+
     if not offline:
-        for batch in range(batches):
+        for batch in range(MAX_BATCHES):
             rows = fetch_batch(adult)
             if rows is None:
                 status = 'fallback'
@@ -170,43 +178,48 @@ def merge_index(target, adult, offline=False):
                 record = {key: item[key] for key in FIELDS}
                 if adult:
                     record['r18'] = True
-                if item['pid'] in records:
+                pid = item['pid']
+                if pid in records:
                     duplicates += 1
-                records[item['pid']] = record
-            if batch + 1 < batches:
+                    records[pid] = record
+                elif pid in fresh:
+                    duplicates += 1
+                else:
+                    fresh[pid] = record
+                if len(fresh) >= goal:
+                    break
+            if len(fresh) >= goal or not rows:
+                break
+            if batch + 1 < MAX_BATCHES:
                 time.sleep(pause)
 
-    old_ids = set()
-    for item in old:
-        if not valid_record(item, adult):
-            rejected += 1
-            continue
-        pid = item['pid']
-        old_ids.add(pid)
-        if pid in records:
-            duplicates += 1
-        records.setdefault(pid, item)
-
-    payload = list(records.values())[:LIMIT]
+    candidates = list(fresh.values())
+    new = candidates[:NEW_PER_UPDATE]
+    payload = (new + list(records.values()))[:LIMIT]
+    reserve = candidates[NEW_PER_UPDATE:]
+    if reserve_dir and not offline:
+        reserve_dir.mkdir(parents=True, exist_ok=True)
+        write_index(reserve_dir / (target.stem + '-reserve.json'), reserve)
     changed = payload != existing
     if changed:
         write_index(target, payload)
-    added = sum(item['pid'] not in old_ids for item in payload)
+    added = min(len(new), LIMIT)
     if not payload:
         print(f'::warning::{target.name} has no valid records')
     print(f'{target.name}: mode={status} existing={len(old)} fetched={fetched} '
-          f'rejected={rejected} duplicates={duplicates} added={added} total={len(payload)} '
+          f'rejected={rejected} duplicates={duplicates} added={added} reserve={len(reserve)} total={len(payload)} '
           f'changed={changed} elapsed={time.monotonic() - start:.2f}s')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--offline', action='store_true', help='Validate local indexes only')
+    parser.add_argument('--reserve-dir', type=Path, help='Publish extra candidates for the gallery button')
     args = parser.parse_args()
     failed = False
     for name, adult in [('gallery.json', False), ('gallery-r18.json', True)]:
         try:
-            merge_index(SITE_SETU / name, adult, args.offline)
+            merge_index(SITE_SETU / name, adult, args.offline, args.reserve_dir)
         except (OSError, ValueError) as exc:
             print(f'::error::{name}: {exc}')
             failed = True

@@ -106,7 +106,56 @@
     var PIXIV_IMG_PROXY_BAK = 'i.pixiv.cat';
     var localCatalogs = {}, remaining;
 
+    // Only remember selected IDs. The deployed reserve remains the source of truth.
+    var reserves = {};
+    var addOnRefresh = false;
+
+    async function addFromReserve(url, catalog, signal, expand) {
+        var key = 'setu-selected:' + url;
+        var saved = [];
+        try {
+            var ids = JSON.parse(localStorage.getItem(key));
+            if (Array.isArray(ids)) saved = ids;
+        } catch (_) {}
+        if (!expand && !saved.length && !reserves[url]) return [];
+        try {
+            if (!reserves[url]) {
+                var response = await fetch(url.replace(/\.json$/, '-reserve.json'), {
+                    signal: signal, cache: 'no-cache'
+                });
+                if (!response.ok) throw new Error('备用图库不可用');
+                var rows = await response.json();
+                if (!Array.isArray(rows)) throw new Error('备用图库格式错误');
+                var known = new Set(catalog.map(function (item) { return item.pid; }));
+                var pool = rows.filter(function (item) {
+                    if (known.has(item.pid)) return false;
+                    known.add(item.pid);
+                    return true;
+                });
+                reserves[url] = {
+                    selected: pool.filter(function (item) { return saved.includes(item.pid); }),
+                    unused: pool.filter(function (item) { return !saved.includes(item.pid); })
+                };
+            }
+        } catch (err) {
+            if (signal.aborted) throw err;
+            if (expand) toast('暂时没有备用图片，已重新排序');
+            return [];
+        }
+        var reserve = reserves[url];
+        if (!expand) return [];
+        var added = reserve.unused.splice(0, 10);
+        reserve.selected.unshift.apply(reserve.selected, added);
+        try {
+            localStorage.setItem(key, JSON.stringify(reserve.selected.map(function (item) { return item.pid; })));
+        } catch (_) {}
+        toast(added.length ? '本机新增 ' + added.length + ' 张' : '备用图片已用完，等待下次更新');
+        return added;
+    }
+
     async function fetchLocal(signal) {
+        var expand = addOnRefresh;
+        addOnRefresh = false;
         var adult = config.r18 === true;
         var galleryUrl = adult ? document.body.dataset.galleryR18 : document.body.dataset.gallery;
         if (!galleryUrl) throw new Error(adult ? '未配置站内 R18 图库索引' : '未配置站内图库索引');
@@ -119,6 +168,10 @@
         }
         if (signal.aborted) throw new DOMException('取消加载', 'AbortError');
         if (!remaining) {
+            var added = await addFromReserve(galleryUrl, catalog, signal, expand);
+            if (signal.aborted) throw new DOMException('取消加载', 'AbortError');
+            var reserve = reserves[galleryUrl];
+            if (reserve) catalog = reserve.selected.concat(catalog).slice(0, 1000);
             var terms = state.keyword.toLowerCase().split(/\s+/);
             remaining = catalog.filter(function (item) {
                 var text = [item.pid, item.title, item.author].concat(item.tags).join(' ').toLowerCase();
@@ -128,9 +181,14 @@
                 var j = Math.floor(Math.random() * (i + 1));
                 [remaining[i], remaining[j]] = [remaining[j], remaining[i]];
             }
+            if (added.length) {
+                var priority = new Set(added);
+                remaining.sort(function (a, b) { return priority.has(b) - priority.has(a); });
+            }
             document.getElementById('notice-text').textContent =
                 (adult ? '站内 R18 图库 · 仅限成年人 · ' : '站内图库 · ') +
-                remaining.length + ' 张 · 点击刷新随机排序 · 设置中可切换自定义接口';
+                catalog.length + ' 张' + (state.keyword ? ' · 匹配 ' + remaining.length + ' 张' : '') +
+                ' · 换一批最多新增 10 张至本机';
         }
         return remaining.splice(0, config.num).map(function (item) {
             return {thumb: item.urls.small, regular: item.urls.regular || item.urls.original,
@@ -564,6 +622,7 @@
     /* ---------------- 刷新 ---------------- */
     refreshBtn.addEventListener('click', function () {
         abortInFlight();   // 中断进行中的请求，立即刷新
+        addOnRefresh = config.api === LOCAL_ID;
         refreshBtn.classList.add('spinning');
         resetGallery();
         loadBatch().finally(function () {

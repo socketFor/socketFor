@@ -4,11 +4,6 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      - 'README.md'
-      - '.gitignore'
-      - '.gitattributes'
-      - 'LICENSE'
   workflow_dispatch:
     inputs:
       refresh_gallery:
@@ -55,9 +50,9 @@ jobs:
         run: python3 -B -m unittest discover -s tests
 
       - name: Refresh gallery indexes
-        if: github.event_name == 'schedule' || inputs.refresh_gallery == true
+        if: github.event_name != 'workflow_dispatch' || inputs.refresh_gallery == true
         run: |
-          timeout 240s python3 -u scripts/update_setu.py || echo "::warning::Refresh interrupted, validating local indexes."
+          timeout 300s python3 -u scripts/update_setu.py --reserve-dir static/setu || echo "::warning::Refresh interrupted, validating local indexes."
 
       - name: Validate indexes without network
         id: indexes
@@ -94,7 +89,7 @@ jobs:
           path: ./public
 
       - name: Save refreshed indexes for writeback
-        if: steps.indexes.outputs.changed == 'true' && (github.event_name == 'schedule' || inputs.refresh_gallery == true)
+        if: steps.indexes.outputs.changed == 'true' && (github.event_name != 'workflow_dispatch' || inputs.refresh_gallery == true)
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -125,7 +120,7 @@ jobs:
 
   persist:
     needs: [build, deploy]
-    if: needs.build.outputs.changed == 'true' && (github.event_name == 'schedule' || inputs.refresh_gallery == true)
+    if: needs.build.outputs.changed == 'true' && (github.event_name != 'workflow_dispatch' || inputs.refresh_gallery == true)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

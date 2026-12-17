@@ -15,3 +15,7 @@ Thumbs.db
 # IDE files
 .vscode/
 .idea/
+
+# Local gallery reserves are regenerated during deployment.
+/static/setu/gallery-reserve.json
+/static/setu/gallery-r18-reserve.json

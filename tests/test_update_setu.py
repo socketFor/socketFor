@@ -59,6 +59,18 @@ class IndexTests(unittest.TestCase):
             updater.merge_index(self.path, False)
         self.assertEqual(self.read(), [row(2), row(1, title='new')])
 
+    def test_push_and_reserve(self):
+        self.path.write_text(json.dumps([row(i) for i in range(1, 1001)]))
+        self.api.side_effect = [
+            {'data': [row(i, r18=False) for i in range(start, start + 20)]}
+            for start in range(995, 1095, 20)
+        ]
+        updater.merge_index(self.path, False, reserve_dir=self.path.parent)
+        reserve = json.loads((self.path.parent / 'index-reserve.json').read_text('utf8'))
+        self.assertEqual([r['pid'] for r in self.read()],
+                         list(range(1001, 1041)) + list(range(1, 961)))
+        self.assertEqual([r['pid'] for r in reserve], list(range(1041, 1081)))
+
     def test_offline_api_missing_cache(self):
         self.api.side_effect = OSError('offline')
         updater.merge_index(self.path, True)
